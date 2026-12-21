@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#070b16">
+<title>Pokerish stats</title>
+<style>
+:root{--bg:#070b16;--card:#101a33;--line:#24365e;--gold:#e8c35a;--text:#f3efe4;--muted:#a8b4cc;--red:#ff7a86;--blue:#3a86e0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(1000px 600px at 50% 0%,#18294d,#070b16 70%);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;min-height:100vh}
+main{max-width:900px;margin:0 auto;padding:16px 14px 40px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header img{height:56px}
+header h1{margin:0;font-size:20px;color:var(--gold)}
+header .live{font-size:12px;color:var(--muted)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:16px 0}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.tile b{display:block;font-size:30px;line-height:1.1;color:var(--gold)}
+.tile span{font-size:13px;color:var(--muted)}
+h2{font-size:16px;color:var(--gold);margin:24px 0 8px}
+.list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.item{padding:10px 12px;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.item .top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.item .top b{font-size:15px}
+.item .sub{font-size:13px;color:var(--muted)}
+.pill{display:inline-block;font-size:11px;font-weight:800;border-radius:999px;padding:1px 8px;margin-right:6px;vertical-align:middle}
+.p-on{background:#1d56a8;color:#fff}.p-cpu{background:#3b4660;color:#dfe6f5}
+.p-done{background:#1f6b45;color:#fff}.p-ab{background:#6b1f2a;color:#fff}.p-live{background:var(--gold);color:#2a1d04}
+.fb{white-space:pre-wrap;margin-top:4px;font-size:14px}
+.empty{padding:14px;color:var(--muted)}
+.bar{height:8px;border-radius:4px;background:#24365e;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--blue)}
+.err{color:var(--red);margin-top:12px}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="logo.webp" alt="Pokerish">
+    <div><h1>Game stats</h1><div class="live" id="live">Connecting…</div></div>
+  </header>
+  <div class="tiles" id="tiles"></div>
+  <h2>Feedback</h2>
+  <div class="list" id="feedback"><div class="empty">Loading…</div></div>
+  <h2>Recent games</h2>
+  <div class="list" id="games"><div class="empty">Loading…</div></div>
+  <h2>Players</h2>
+  <div class="list" id="players"><div class="empty">Loading…</div></div>
+  <div class="err" id="err"></div>
+</main>
+<script src="firebase-config.js"></script>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const when = t => {
+    if(!t) return '';
+    const d = new Date(t), mins = Math.round((Date.now() - t) / 60000);
+    if(mins < 1) return 'just now';
+    if(mins < 60) return mins + ' min ago';
+    if(mins < 60*24) return Math.round(mins/60) + ' h ago';
+    return d.toLocaleDateString(undefined, {month:'short', day:'numeric'}) + ', ' + d.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
+  };
+  let stats = {}, feedback = {};
+  function draw(){
+    const games = Object.values(stats.games || {}).sort((a,b) => (b.started||0) - (a.started||0));
+    const players = Object.values(stats.players || {}).sort((a,b) => (b.last||0) - (a.last||0));
+    const fbs = Object.values(feedback || {}).sort((a,b) => (b.at||0) - (a.at||0));
+    const online = games.filter(g => g.mode === 'online').length, cpu = games.length - online;
+    const done = games.filter(g => g.finished).length;
+    const rate = games.length ? Math.round(done / games.length * 100) : 0;
+    const tiles = [
+      [players.length, 'Players'],
+      [games.length, 'Games started'],
+      [online, 'Online games'],
+      [cpu, 'vs Computer'],
+      [rate + '%', 'Games finished'],
+      [fbs.length, 'Feedback notes']
+    ];
+    $('tiles').innerHTML = tiles.map(t => '<div class="tile"><b>' + esc(t[0]) + '</b><span>' + esc(t[1]) + '</span></div>').join('');
+
+    $('feedback').innerHTML = fbs.length ? fbs.map(f =>
+      '<div class="item"><div class="top"><b>' + esc(f.name || 'Someone') + '</b><span class="sub">' + esc(when(f.at)) + (f.where ? ' · from ' + esc(f.where === 'bots' ? 'computer game' : f.where === 'online' ? 'online game' : 'menu') : '') + '</span></div><div class="fb">' + esc(f.text) + '</div></div>'
+    ).join('') : '<div class="empty">No feedback yet.</div>';
+
+    $('games').innerHTML = games.length ? games.slice(0, 60).map(g => {
+      const recent = !g.finished && Date.now() - (g.last || g.started || 0) < 30*60000;
+      const status = g.finished ? '<span class="pill p-done">Finished</span>' : recent ? '<span class="pill p-live">In progress</span>' : '<span class="pill p-ab">Abandoned</span>';
+      const mode = g.mode === 'online' ? '<span class="pill p-on">Online' + (g.code ? ' · ' + esc(g.code) : '') + '</span>' : '<span class="pill p-cpu">Computer</span>';
+      return '<div class="item"><div class="top"><span>' + mode + status + '</span><span class="sub">' + esc(when(g.started)) + '</span></div>' +
+        '<div><b>' + esc((g.players || []).join(', ')) + '</b></div>' +
+        '<div class="sub">' + (g.finished ? 'Winner: ' + esc(g.winner) + ' · ' : '') + esc(g.hands || 0) + ' hand' + (g.hands == 1 ? '' : 's') + ' · ' + esc(g.points || '?') + ' starting points</div></div>';
+    }).join('') : '<div class="empty">No games yet.</div>';
+
+    const maxG = Math.max(1, ...players.map(p => p.games || 0));
+    $('players').innerHTML = players.length ? players.map(p =>
+      '<div class="item"><div class="top"><b>' + esc(p.name) + '</b><span class="sub">last played ' + esc(when(p.last)) + '</span></div>' +
+      '<div class="sub">' + esc(p.games || 0) + ((p.games||0) == 1 ? ' game · ' : ' games · ') + esc(p.online || 0) + ' online · ' + esc(p.computer || 0) + ' vs computer</div>' +
+      '<div class="bar"><i style="width:' + Math.round((p.games||0) / maxG * 100) + '%"></i></div></div>'
+    ).join('') : '<div class="empty">No players yet.</div>';
+    $('live').textContent = 'Live · updates by itself';
+  }
+  const cfg = window.POKERISH_FIREBASE;
+  const load = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+  if(!cfg){ $('err').textContent = 'Firebase is not connected.'; }
+  else load('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js')
+    .then(() => load('https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js'))
+    .then(() => {
+      firebase.initializeApp(cfg);
+      const db = firebase.database();
+      const fail = e => { $('err').textContent = 'Could not read stats: ' + (e && e.message || e) + '. Check the database rules were updated.'; };
+      db.ref('stats').on('value', s => { stats = s.val() || {}; draw(); }, fail);
+      db.ref('feedback').on('value', s => { feedback = s.val() || {}; draw(); }, fail);
+    })
+    .catch(() => { $('err').textContent = 'Could not load Firebase. Check your connection.'; });
+}
+</script>
+</body>
+</html>

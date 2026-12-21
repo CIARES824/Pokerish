@@ -3,27 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#0b0f14">
+<meta name="theme-color" content="#070b16">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Pokerish</title>
 <meta name="claude:search" content="Pokerish is a card game played on a square green felt table, where each player tries not to finish with the lowest poker hand. Players keep or trade their hand with the House, swap cards with the table, and knock to end the round. It has a computer-opponent mode and online games joined by a five-letter code. Similar to Scat, 31 and draw poker.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='10' y='6' width='44' height='52' rx='6' fill='%23fff' stroke='%23d4af37' stroke-width='3'/%3E%3Ctext x='32' y='44' font-size='30' text-anchor='middle' fill='%23c8102e'%3E%E2%99%A5%3C/text%3E%3C/svg%3E">
 <style>
 :root{
-  --bg:#0b0f14; --gold:#e8c35a; --gold2:#b8902c; --text:#f3efe4; --muted:#a9b3a8;
-  --red:#c8102e; --felt:#16794a; --felt2:#0d5a35; --panel:rgba(14,20,18,.92);
+  --bg:#070b16; --gold:#e8c35a; --gold2:#b8902c; --text:#f3efe4; --muted:#a8b4cc;
+  --red:#c8102e; --felt:#2167bd; --felt2:#0f3a74; --panel:rgba(12,19,38,.92);
   --cw:80px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
-body{background:radial-gradient(1200px 800px at 50% 30%,#1b2a24 0%,#0b0f14 60%,#05070a 100%)}
+body{background:radial-gradient(1200px 800px at 50% 30%,#18294d 0%,#0a1122 60%,#04060d 100%)}
 button{font:inherit;color:inherit;cursor:pointer}
 .screen{position:fixed;inset:0;display:none}
 .screen.on{display:flex}
 
 /* ---------- Menu ---------- */
 #menu{flex-direction:column;align-items:center;overflow-y:auto;padding:max(20px,env(safe-area-inset-top)) 16px 30px}
-.logo{margin:14px 0 4px;text-align:center}
+.logo{margin:10px 0 4px;text-align:center}
+.logo img{width:min(88vw,430px);height:auto;display:block;margin:0 auto;filter:drop-shadow(0 8px 18px rgba(0,0,0,.55))}
+.topbar .mini img{height:32px;display:block}
+.felt-logo{position:absolute;left:50%;transform:translate(-50%,-50%);opacity:.5;pointer-events:none}
 .logo .suits{font-size:22px;letter-spacing:10px;color:var(--gold)}
 .logo .suits .r{color:#ff4d5e}
 .logo h1{margin:2px 0 0;font-size:clamp(44px,12vw,72px);font-weight:900;letter-spacing:3px;line-height:1;
@@ -33,16 +36,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 .menu-card{width:100%;max-width:420px;background:var(--panel);border:1px solid rgba(232,195,90,.25);border-radius:16px;padding:16px;margin-top:14px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .menu-card h2{margin:0 0 10px;font-size:15px;letter-spacing:2px;text-transform:uppercase;color:var(--gold)}
 label.f{display:block;font-size:12px;color:var(--muted);margin:8px 0 4px}
-input.t,select.t{width:100%;padding:12px 14px;border-radius:10px;border:1px solid #33443b;background:#0f1714;color:var(--text);font-size:16px;outline:none}
+input.t,select.t{width:100%;padding:12px 14px;border-radius:10px;border:1px solid #2c3d63;background:#0c1428;color:var(--text);font-size:16px;outline:none}
 input.t:focus,select.t:focus{border-color:var(--gold)}
 input.code{text-transform:uppercase;letter-spacing:6px;font-weight:700;text-align:center}
 .row{display:flex;gap:10px}.row>*{flex:1}
 .btn{display:block;width:100%;margin-top:12px;padding:13px;border-radius:12px;border:0;font-weight:800;font-size:16px;letter-spacing:.5px;
   background:linear-gradient(180deg,#f3d27a,#c99a33);color:#2a1d04;box-shadow:0 4px 0 #7d5a14,0 8px 18px rgba(0,0,0,.35);transition:transform .08s}
 .btn:active{transform:translateY(3px);box-shadow:0 1px 0 #7d5a14}
-.btn.alt{background:linear-gradient(180deg,#2c8a5c,#1a6340);color:#fff;box-shadow:0 4px 0 #0c3a24,0 8px 18px rgba(0,0,0,.35)}
+.btn.alt{background:linear-gradient(180deg,#3a86e0,#1d56a8);color:#fff;box-shadow:0 4px 0 #0d2c5c,0 8px 18px rgba(0,0,0,.35)}
 .btn.red{background:linear-gradient(180deg,#e2475a,#a3192b);color:#fff;box-shadow:0 4px 0 #5e0d17,0 8px 18px rgba(0,0,0,.35)}
-.btn.ghost{background:transparent;border:1px solid #3d4f45;color:var(--text);box-shadow:none}
+.btn.ghost{background:transparent;border:1px solid #34476f;color:var(--text);box-shadow:none}
 .btn:disabled{opacity:.45;filter:grayscale(.6)}
 .codebox{margin-top:10px;text-align:center;padding:10px;border:1px dashed rgba(232,195,90,.5);border-radius:10px;font-size:13px;color:var(--muted)}
 .codebox b{display:block;font-size:26px;letter-spacing:8px;color:var(--gold);margin-top:2px}
@@ -54,7 +57,7 @@ input.code{text-transform:uppercase;letter-spacing:6px;font-weight:700;text-alig
 #game{flex-direction:column;align-items:center}
 .topbar{width:100%;display:flex;align-items:center;justify-content:space-between;padding:max(8px,env(safe-area-inset-top)) 12px 6px;height:auto}
 .topbar .mini{font-family:Georgia,serif;font-style:italic;font-weight:900;font-size:22px;color:var(--gold)}
-.icon{width:38px;height:38px;border-radius:10px;border:1px solid #2f3d36;background:#121a17;font-size:17px;display:inline-flex;align-items:center;justify-content:center;margin-left:6px}
+.icon{width:38px;height:38px;border-radius:10px;border:1px solid #2c3d63;background:#101a33;font-size:17px;display:inline-flex;align-items:center;justify-content:center;margin-left:6px}
 #stage{position:relative;flex:1;width:100%;display:flex;align-items:center;justify-content:center;min-height:0}
 #table{position:relative;border-radius:22px;
   background:
@@ -64,7 +67,6 @@ input.code{text-transform:uppercase;letter-spacing:6px;font-weight:700;text-alig
   box-shadow:0 0 0 10px #5b3a1e,0 0 0 12px #2c1a0b,0 0 0 13px rgba(232,195,90,.5),inset 0 0 60px rgba(0,0,0,.55),0 25px 60px rgba(0,0,0,.7);
   overflow:visible;touch-action:manipulation}
 #table:before{content:"";position:absolute;inset:4%;border:2px solid rgba(255,255,255,.08);border-radius:16px;pointer-events:none}
-.felt-logo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-family:Georgia,serif;font-style:italic;font-weight:900;color:rgba(0,0,0,.16);letter-spacing:2px;pointer-events:none;white-space:nowrap}
 .zone{position:absolute;transform:translate(-50%,-50%);border:2px dashed rgba(255,255,255,.12);border-radius:10px;pointer-events:none}
 .zlabel{position:absolute;transform:translate(-50%,-50%);font-size:11px;letter-spacing:3px;text-transform:uppercase;color:rgba(255,255,255,.55);font-weight:700;pointer-events:none;white-space:nowrap}
 
@@ -139,6 +141,11 @@ input.code{text-transform:uppercase;letter-spacing:6px;font-weight:700;text-alig
 #turnline{text-align:center;font-weight:800;font-size:14px;min-height:20px;margin-bottom:6px}
 #turnline small{font-weight:600;color:var(--muted);font-size:12px;margin-left:4px}
 .me .hn{font-size:12px;color:var(--muted);font-weight:600;text-align:right;white-space:nowrap}
+#tip{display:none;margin:0 0 8px;padding:10px 12px;border-radius:12px;background:rgba(232,195,90,.12);border:1px solid rgba(232,195,90,.55);font-size:13px;line-height:1.4}
+#tip.on{display:block}
+#tip .row{margin-top:8px;gap:8px}
+#tip .btn{margin-top:0;padding:9px;font-size:14px}
+.helpbtn{background:rgba(232,195,90,.14);border:1px solid rgba(232,195,90,.6);color:var(--gold);border-radius:999px;padding:6px 14px;font-weight:800;font-size:13px;margin-top:8px}
 #mytimer{height:4px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden;margin-bottom:6px;visibility:hidden}
 #mytimer i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#ff4d5e,#e8c35a);transform-origin:left}
 .actions{display:flex;gap:8px;min-height:52px;align-items:stretch}
@@ -148,7 +155,7 @@ input.code{text-transform:uppercase;letter-spacing:6px;font-weight:700;text-alig
 /* Overlays */
 .overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:1000;padding:16px}
 .overlay.on{display:flex}
-.panel{width:100%;max-width:400px;max-height:88vh;overflow:auto;background:linear-gradient(180deg,#16201c,#0e1513);border:1px solid rgba(232,195,90,.35);border-radius:16px;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.7);animation:pop .25s ease}
+.panel{width:100%;max-width:400px;max-height:88vh;overflow:auto;background:linear-gradient(180deg,#15213f,#0b1328);border:1px solid rgba(232,195,90,.35);border-radius:16px;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.7);animation:pop .25s ease}
 @keyframes pop{from{transform:scale(.9);opacity:0}}
 .panel h3{margin:0 0 10px;color:var(--gold);font-size:18px;text-align:center}
 .res-row{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:10px;margin:6px 0;background:rgba(255,255,255,.05);font-size:14px}
@@ -166,7 +173,7 @@ input.code{text-transform:uppercase;letter-spacing:6px;font-weight:700;text-alig
 #resultBox.on{display:block}
 #resultBox .panel{padding:12px 14px}
 #resultBox .panel h3{font-size:16px;margin-bottom:6px}
-.toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#222c27;border:1px solid var(--gold);padding:8px 14px;border-radius:10px;font-size:13px;z-index:2000;display:none}
+.toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#1a2747;border:1px solid var(--gold);padding:8px 14px;border-radius:10px;font-size:13px;z-index:2000;display:none}
 </style>
 </head>
 <body>
@@ -174,8 +181,7 @@ input.code{text-transform:uppercase;letter-spacing:6px;font-weight:700;text-alig
 <!-- ================= MENU ================= -->
 <section id="menu" class="screen on">
   <div class="logo">
-    <div class="suits">♠&#xFE0E; <span class="r">♥&#xFE0E;</span> ♣&#xFE0E; <span class="r">♦&#xFE0E;</span></div>
-    <h1>Pokerish</h1>
+    <img src="logo.webp" alt="Pokerish">
     <div class="tag">Don't hold the worst hand</div>
   </div>
 
@@ -211,22 +217,23 @@ input.code{text-transform:uppercase;letter-spacing:6px;font-weight:700;text-alig
     <div class="err" id="joinErr"></div>
   </div>
   <div class="note" id="onlineNote" style="max-width:420px;text-align:center"></div>
-  <button class="linkbtn" data-open="rulesOv">How to play</button>
+  <div style="display:flex;gap:22px"><button class="linkbtn" data-open="rulesOv">How to play</button><button class="linkbtn" data-open="fbOv">Send feedback</button></div>
 </section>
 
 <!-- ================= GAME ================= -->
 <section id="game" class="screen">
   <div class="topbar">
     <button class="icon" id="leaveBtn" title="Leave">✕</button>
-    <div class="mini">Pokerish</div>
-    <div><button class="icon" id="soundBtn" title="Sound">🔊</button><button class="icon" data-open="rulesOv" title="Rules">?</button></div>
+    <div class="mini"><img src="logo.webp" alt="Pokerish"></div>
+    <div><button class="icon" data-open="fbOv" title="Send feedback">💬</button><button class="icon" id="soundBtn" title="Sound">🔊</button><button class="icon" data-open="rulesOv" title="Rules">?</button></div>
   </div>
-  <div id="stage"><div id="table"><div class="felt-logo" id="feltLogo">Pokerish</div></div></div>
+  <div id="stage"><div id="table"><img class="felt-logo" id="feltLogo" src="logo.webp" alt=""></div></div>
   <div class="bottom">
     <div class="me"><div class="nm" id="meName"></div><div class="hn" id="meHand"></div></div>
     <div id="turnline"></div>
     <div id="mytimer"><i></i></div>
     <div class="actions" id="actions"></div>
+    <div id="tip"></div>
     <div class="hint" id="hint"></div>
   </div>
 </section>
@@ -266,6 +273,7 @@ input.code{text-transform:uppercase;letter-spacing:6px;font-weight:700;text-alig
     <div id="overBody" class="note" style="font-size:14px"></div>
     <button class="btn alt" id="againBtn">Play again</button>
     <button class="btn ghost" id="menuBtn">Main menu</button>
+    <button class="linkbtn" data-open="fbOv">Send feedback</button>
   </div>
 </div>
 
@@ -276,6 +284,17 @@ input.code{text-transform:uppercase;letter-spacing:6px;font-weight:700;text-alig
     <div class="note" style="font-size:14px" id="leaveNote">You'll go back to the main menu.</div>
     <button class="btn red" id="leaveYes">Leave</button>
     <button class="btn ghost" data-close>Stay</button>
+  </div>
+</div>
+<!-- Feedback -->
+<div class="overlay" id="fbOv">
+  <div class="panel">
+    <h3>Send feedback</h3>
+    <div class="note" style="font-size:13px;margin:0 0 8px">Tell us what you liked, what was confusing, or what you'd change.</div>
+    <textarea id="fbText" class="t" maxlength="1000" rows="5" placeholder="Your feedback…" style="resize:vertical;font-family:inherit"></textarea>
+    <div class="err" id="fbErr"></div>
+    <button class="btn" id="fbSend">Send</button>
+    <button class="btn ghost" data-close>Cancel</button>
   </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -369,7 +388,7 @@ function fit(){
   S = Math.max(260, Math.min(w, h, 820));
   table.style.width = S+'px'; table.style.height = S+'px';
   document.documentElement.style.setProperty('--cw', (S*BASE)+'px');
-  $('feltLogo').style.fontSize = (S*.07)+'px';
+  var fl = $('feltLogo'); fl.style.width = (S*.56)+'px'; fl.style.top = (S*.545)+'px';
   render(true);
 }
 window.addEventListener('resize', function(){ clearTimeout(fit.t); fit.t = setTimeout(fit, 80); });
@@ -587,13 +606,40 @@ function renderBottom(){
     B('Keep Hand','alt',function(){ send({type:'keep'}); });
     B('Trade with House','',function(){ send({type:'house'}); });
     hint.textContent = 'The House has 5 face-down cards';
+    addHelp(hint);
   } else {
     B('Swap 1','',function(){ if(sel.mine>=0 && sel.table>=0) send({type:'swap1', mine:sel.mine, table:sel.table}); }, !(sel.mine>=0 && sel.table>=0));
     B('Swap All 5','alt',function(){ send({type:'swapAll'}); });
     B('Knock','red',function(){ send({type:'knock'}); });
     hint.textContent = sel.mine<0 ? 'Tap one of your cards, then a table card' : sel.table<0 ? 'Now tap a table card to take' : 'Tap Swap 1 to trade those cards';
+    addHelp(hint);
   }
 }
+
+/* ---------------- Help: suggest a move ---------------- */
+var tipFor = -1;
+var ACT_LABEL = {keep:'Keep hand', house:'Trade with House', swap1:'Swap those cards', swapAll:'Swap all 5', knock:'Knock'};
+function addHelp(el){
+  if(tipFor === st.seq) return;
+  var b = document.createElement('button'); b.className = 'helpbtn'; b.textContent = '💡 Help me choose';
+  b.onclick = function(){ audio(); showTip(); };
+  el.appendChild(document.createElement('br')); el.appendChild(b);
+}
+function showTip(){
+  if(!isMyTurn()) return;
+  var sg = E.suggest(st, me), a = sg.action;
+  tipFor = st.seq;
+  if(a.type === 'swap1') sel = {mine:a.mine, table:a.table};
+  var tip = $('tip');
+  tip.innerHTML = '<b style="color:var(--gold)">💡 Suggestion</b><div class="tt"></div><div class="row"><button class="btn alt" id="tipDo"></button><button class="btn ghost" id="tipNo">Close</button></div>';
+  tip.querySelector('.tt').textContent = sg.text;
+  $('tipDo').textContent = a.type==='knock' && st.hand.knocker>=0 ? 'Stay (knock)' : ACT_LABEL[a.type];
+  $('tipDo').onclick = function(){ hideTip(); send(a); };
+  $('tipNo').onclick = function(){ hideTip(); render(); };
+  tip.classList.add('on');
+  render();
+}
+function hideTip(){ $('tip').classList.remove('on'); tipFor = -1; }
 
 function onCardTap(c){
   if(!isMyTurn() || st.hand.phase!=='trade') return;
@@ -623,6 +669,8 @@ function onState(ns){
   st = ns;
   if(!st){ return; }
   me = -1; st.players.forEach(function(p,i){ if(p.id===myId) me = i; });
+  if(tipFor !== -1 && tipFor !== st.seq) hideTip();
+  trackStats(prev, st);
   if(prev && prev.hand && st.hand && prev.handNo===st.handNo && st.hand.last && prev.seq!==st.seq) reactTo(st.hand.last, prev);
   if(st.status !== 'lobby' && st.hand && st.handNo !== shownHand){
     shownHand = st.handNo;
@@ -946,6 +994,52 @@ $('joinGame').onclick = function(){
       $('joinErr').textContent = reason || 'Could not join that game.';
     });
   }).catch(function(){ $('joinErr').textContent = 'Could not reach the game server.'; });
+};
+
+/* ---------------- Stats & feedback (saved to Firebase) ---------------- */
+function withDb(fn){ fbReady.then(function(ok){ if(ok && db){ try{ fn(); }catch(e){} } }); }
+function gameKey(s){ return (mode==='online' ? 'on-'+code : 'cpu-'+myId) + '-' + (s.startedAt || 0); }
+function trackStats(prev, s){
+  if(!prev || me < 0 || !mode) return;
+  var t = now();
+  if(prev.status !== 'playing' && s.status === 'playing' && s.handNo === 1){
+    var name = s.players[me].name;
+    withDb(function(){
+      db.ref('stats/players/'+myId).transaction(function(c){
+        c = c || {first:t, games:0};
+        c.name = name; c.last = t; c.games = (c.games||0) + 1;
+        c[mode==='online' ? 'online' : 'computer'] = (c[mode==='online' ? 'online' : 'computer']||0) + 1;
+        return c;
+      });
+      if(mode !== 'online' || s.creator === myId){
+        db.ref('stats/games/'+gameKey(s)).update({
+          mode: mode==='online' ? 'online' : 'computer', code: code || '', started: s.startedAt || t,
+          players: s.players.map(function(p){ return p.name + (p.bot ? ' (CPU)' : ''); }),
+          points: s.start, hands: 1, finished: false
+        });
+      }
+    });
+  }
+  if(s.status !== 'lobby' && s.handNo > 1 && prev.handNo !== s.handNo && (mode !== 'online' || s.creator === myId)){
+    withDb(function(){ db.ref('stats/games/'+gameKey(s)).update({hands: s.handNo, last: t}); });
+  }
+  if(prev.status === 'playing' && s.status === 'over'){
+    var w = s.winner >= 0 ? s.players[s.winner].name + (s.players[s.winner].bot ? ' (CPU)' : '') : 'Draw';
+    withDb(function(){ db.ref('stats/games/'+gameKey(s)).update({finished:true, ended:t, winner:w, hands:s.handNo}); });
+  }
+}
+$('fbSend').onclick = function(){
+  var t = ($('fbText').value || '').trim();
+  $('fbErr').textContent = '';
+  if(!t){ $('fbErr').textContent = 'Type something first.'; return; }
+  $('fbSend').disabled = true;
+  fbReady.then(function(ok){
+    if(!ok || !db){ $('fbErr').textContent = "Couldn't connect. Check your internet and try again."; $('fbSend').disabled = false; return; }
+    db.ref('feedback').push({name: myName(), text: t.slice(0,1000), at: Date.now()+offset, where: mode || 'menu'})
+      .then(function(){ $('fbText').value=''; $('fbOv').classList.remove('on'); toast('Thanks! Your feedback was sent.'); })
+      .catch(function(){ $('fbErr').textContent = "Couldn't send. Try again in a moment."; })
+      .then(function(){ $('fbSend').disabled = false; });
+  });
 };
 
 /* ---------------- Boot ---------------- */

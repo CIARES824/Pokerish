@@ -92,6 +92,7 @@
     var house = [];
     for (var h = 0; h < 5; h++) house.push(deck.pop());
     st.status = 'playing';
+    if (!st.startedAt) st.startedAt = now;
     st.handNo = (st.handNo || 0) + 1;
     st.seq = (st.seq || 0) + 1;
     st.hand = {
@@ -186,34 +187,73 @@
     return startHand(st, now);
   }
 
-  /* Computer player. */
-  function botMove(st, p) {
-    var h = st.hand, mine = h.hands['p' + p];
-    var e = evaluate(mine);
-    var top = Math.max.apply(null, mine.map(rv));
-    if (h.phase === 'house') {
-      var r = Math.random();
-      if (e.cat === 0 && (top < 13 ? r < 0.85 : r < 0.5)) return { type: 'house' };
-      if (e.cat === 1 && Math.floor(e.score / Math.pow(15, 4)) % 15 < 6 && r < 0.3) return { type: 'house' };
-      return { type: 'keep' };
+  /* ---- Move advice (used by the Help button and the computer players) ----
+     Uses ONLY what that player can see: their own hand, the face-up table cards
+     and the face-up burned card. Never other players' hands or face-down House cards. */
+  var SYM = { S: '♠\uFE0E', H: '♥\uFE0E', D: '♦\uFE0E', C: '♣\uFE0E' };
+  function cardName(c) { return (c[0] === 'T' ? '10' : c[0]) + SYM[c[1]]; }
+
+  function strengthGauge(st, p, samples) {
+    var h = st.hand, known = {};
+    (h.hands['p' + p] || []).concat(h.table || [], [h.discard]).forEach(function (c) { known[c] = 1; });
+    var pool = newDeck().filter(function (c) { return !known[c]; });
+    var scores = [];
+    for (var k = 0; k < samples; k++) {
+      for (var i = 0; i < 5; i++) { var j = i + rand(pool.length - i); var t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+      scores.push(evaluate(pool.slice(0, 5)).score);
     }
-    var t = h.table, best = { type: 'knock' }, bestScore = e.score;
+    scores.sort(function (a, b) { return a - b; });
+    return function (score) {           // share of random hands this score beats (ties count half)
+      var lo = 0, hi = scores.length;
+      while (lo < hi) { var m = (lo + hi) >> 1; if (scores[m] < score) lo = m + 1; else hi = m; }
+      var below = lo, eq = 0;
+      while (lo + eq < scores.length && scores[lo + eq] === score) eq++;
+      return (below + eq / 2) / scores.length;
+    };
+  }
+
+  function suggest(st, p, opts) {
+    opts = opts || {};
+    var h = st.hand, mine = h.hands['p' + p], jit = opts.jitter || 0;
+    var pct = strengthGauge(st, p, opts.samples || 700);
+    var cur = evaluate(mine), curP = pct(cur.score);
+    var P = function (x) { return Math.round(x * 100) + '%'; };
+    if (h.phase === 'house') {
+      if (curP < 0.5 + jit) return { action: { type: 'house' }, pct: curP,
+        text: 'Trade with the House. Your ' + cur.name.toLowerCase() + ' only beats about ' + P(curP) + ' of hands, and the House gives you a fresh random hand.' };
+      return { action: { type: 'keep' }, pct: curP,
+        text: 'Keep your hand. Your ' + cur.name.toLowerCase() + ' beats about ' + P(curP) + ' of hands, better than a random House hand on average.' };
+    }
+    var t = h.table, best = null;
     for (var i = 0; i < 5; i++) for (var j = 0; j < 5; j++) {
       var tryH = mine.slice(); tryH[i] = t[j];
-      var s = evaluate(tryH).score;
-      if (s > bestScore) { bestScore = s; best = { type: 'swap1', mine: i, table: j }; }
+      var e = evaluate(tryH), q = pct(e.score);
+      if (!best || q > best.pct) best = { action: { type: 'swap1', mine: i, table: j }, pct: q, name: e.name, give: mine[i], take: t[j] };
     }
-    var all = evaluate(t).score;
-    if (all > bestScore) { bestScore = all; best = { type: 'swapAll' }; }
-    var pairRank = Math.floor(e.score / Math.pow(15, 4)) % 15;
-    var happy = e.cat >= 2 || (e.cat === 1 && pairRank >= 10);
-    var bestCat = Math.floor(bestScore / Math.pow(15, 5));
-    var tired = (h.trades || 0) >= h.order.length * 3;
-    if (best.type === 'knock') return best;
-    if (h.knocker >= 0) return best;              // last chance: take any improvement
-    if (happy && bestCat <= e.cat) return { type: 'knock' };
-    if (tired && bestCat <= e.cat) return { type: 'knock' };
-    return best;
+    var ea = evaluate(t), qa = pct(ea.score);
+    if (qa > best.pct) best = { action: { type: 'swapAll' }, pct: qa, name: ea.name };
+    var gain = best.pct - curP;
+    var lastChance = h.knocker >= 0;
+    var tired = opts.bot && (h.trades || 0) >= h.order.length * 3;
+    var knock = { action: { type: 'knock' }, pct: curP };
+    var knockWord = lastChance ? 'Stay put (knock)' : 'Knock';
+    var describe = function (b) {
+      return b.action.type === 'swapAll'
+        ? 'Swap all 5 with the table. That gives you ' + b.name.toLowerCase() + ', which beats about ' + P(b.pct) + ' of hands (you have ' + P(curP) + ' now).'
+        : 'Swap your ' + cardName(b.give) + ' for the ' + cardName(b.take) + ' on the table. That makes ' + b.name.toLowerCase() + ', which beats about ' + P(b.pct) + ' of hands (you have ' + P(curP) + ' now).';
+    };
+    if (gain <= 0.005) {
+      knock.text = knockWord + '. Nothing on the table improves your ' + cur.name.toLowerCase() + ', which beats about ' + P(curP) + ' of hands.';
+      return knock;
+    }
+    if (lastChance || (!tired && (curP < 0.72 + jit || gain >= 0.08))) { best.text = describe(best); return best; }
+    knock.text = knockWord + '. Your ' + cur.name.toLowerCase() + ' already beats about ' + P(curP) + ' of hands. The best swap only adds a little.';
+    return knock;
+  }
+
+  /* Computer player: same advice, with a little personality. */
+  function botMove(st, p) {
+    return suggest(st, p, { jitter: (Math.random() - 0.5) * 0.2, samples: 350, bot: true }).action;
   }
 
   /* Order the cards came off the deck, for the deal animation. */
@@ -228,7 +268,7 @@
   G.Engine = {
     newDeck: newDeck, shuffle: shuffle, evaluate: evaluate, clone: clone, newGame: newGame,
     startHand: startHand, act: act, timeout: timeout, nextHand: nextHand, botMove: botMove,
-    current: current, alive: alive, dealOrder: dealOrder,
+    current: current, alive: alive, dealOrder: dealOrder, suggest: suggest, cardName: cardName,
     TURN_MS: TURN_MS, DEAL_MS: DEAL_MS, RESULT_MS: RESULT_MS
   };
 })(typeof window !== 'undefined' ? window : globalThis);
