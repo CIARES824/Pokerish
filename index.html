@@ -299,8 +299,8 @@ input.code{text-transform:uppercase;letter-spacing:6px;font-weight:700;text-alig
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="firebase-config.js" onerror="window.POKERISH_FIREBASE=null"></script>
-<script src="engine.js"></script>
+<script src="firebase-config.js?v=4" onerror="window.POKERISH_FIREBASE=null"></script>
+<script src="engine.js?v=4"></script>
 <script>
 (function(){
 'use strict';
@@ -977,23 +977,25 @@ $('joinGame').onclick = function(){
   $('joinErr').textContent = '';
   if(c.length !== 5){ $('joinErr').textContent = 'Game codes are 5 characters.'; return; }
   var reason = '';
-  db.ref('games/'+c).once('value').then(function(){
-    db.ref('games/'+c).transaction(function(cur){
-      if(cur === null){ reason = 'No game found with that code.'; return undefined; }
-      var i = -1; cur.players.forEach(function(p,k){ if(p.id===myId) i=k; });
-      if(i >= 0){ if(cur.players[i].left){ cur.players[i].left = false; return cur; } reason=''; return undefined; } // rejoining
-      if(cur.status !== 'lobby'){ reason = 'That game has already started.'; return undefined; }
-      if(cur.players.length >= 4){ reason = 'That table is full (4 players).'; return undefined; }
-      cur.players.push({id:myId, name:name, points:cur.start, bot:false});
-      reason = ''; return cur;
-    }, function(err, committed, snap){
-      if(err){ $('joinErr').textContent = 'Could not reach the game server.'; return; }
-      var v = snap && snap.val();
-      var inGame = v && v.players && v.players.some(function(p){ return p.id===myId; });
-      if(inGame){ enterOnline(c); return; }
-      $('joinErr').textContent = reason || 'Could not join that game.';
-    });
-  }).catch(function(){ $('joinErr').textContent = 'Could not reach the game server.'; });
+  $('joinGame').disabled = true;
+  var done = function(msg){ $('joinGame').disabled = false; if(msg) $('joinErr').textContent = msg; };
+  // Firebase may first run a transaction with no data; returning null (not "abort") makes it
+  // retry with the real game from the server.
+  db.ref('games/'+c).transaction(function(cur){
+    if(cur === null){ reason = 'No game found with that code. Check the code with the host.'; return null; }
+    var i = -1; (cur.players||[]).forEach(function(p,k){ if(p.id===myId) i=k; });
+    if(i >= 0){ reason = ''; if(cur.players[i].left){ cur.players[i].left = false; return cur; } return undefined; }  // rejoining
+    if(cur.status !== 'lobby'){ reason = 'That game has already started.'; return undefined; }
+    if(cur.players.length >= 4){ reason = 'That table is full (4 players).'; return undefined; }
+    cur.players.push({id:myId, name:name, points:cur.start, bot:false});
+    reason = ''; return cur;
+  }, function(err, committed, snap){
+    if(err){ done('Could not reach the game server. Check your connection.'); return; }
+    var v = snap && snap.val();
+    var inGame = v && v.players && v.players.some(function(p){ return p.id===myId; });
+    if(inGame){ done(); enterOnline(c); return; }
+    done(reason || 'Could not join that game.');
+  });
 };
 
 /* ---------------- Stats & feedback (saved to Firebase) ---------------- */
