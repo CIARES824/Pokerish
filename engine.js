@@ -3,7 +3,7 @@
   'use strict';
   var SUITS = ['S', 'H', 'D', 'C'];
   var RANKS = '23456789TJQKA';
-  var TURN_MS = 30000;   // online turn timer
+  var TURN_MS = 45000;   // online turn timer
   var DEAL_MS = 7600;    // time the deal animation takes on every screen
   var RESULT_MS = 8000;  // how long the showdown stays up
 
@@ -55,7 +55,7 @@
     else { cat = 0; tb = vals; name = one(vals[0]) + ' high'; }
     var score = cat;
     for (var i = 0; i < 5; i++) score = score * 15 + (tb[i] || 0);
-    return { cat: cat, score: score, name: name };
+    return { cat: cat, score: score, name: name, tb: tb };
   }
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -63,7 +63,7 @@
   function newGame(opts) {
     return {
       status: 'lobby', start: opts.points, timed: !!opts.timed, creator: opts.players[0].id,
-      players: opts.players.map(function (p) { return { id: p.id, name: p.name, points: opts.points, bot: !!p.bot }; }),
+      players: opts.players.map(function (p) { var o = { id: p.id, name: p.name, points: opts.points, bot: !!p.bot }; if (p.lvl) o.lvl = p.lvl; return o; }),
       first: 0, handNo: 0, seq: 0
     };
   }
@@ -97,7 +97,7 @@
     st.seq = (st.seq || 0) + 1;
     st.hand = {
       order: order, hands: hands, house: house, discard: discard, deck: deck,
-      phase: 'house', turnPos: 0, knocker: -1, trades: 0,
+      phase: 'house', turnPos: 0, knocker: -1, trades: 0, traded: { none: 1 },
       dealtAt: now, deadline: now + DEAL_MS + TURN_MS,
       last: { type: 'deal', p: order[0] }
     };
@@ -113,7 +113,7 @@
     var evals = {}, min = Infinity;
     h.order.forEach(function (p) {
       var e = evaluate(h.hands['p' + p]);
-      evals['p' + p] = { name: e.name, score: e.score, cat: e.cat };
+      evals['p' + p] = { name: e.name, score: e.score, cat: e.cat, tb: e.tb };
       if (e.score < min) min = e.score;
     });
     var losers = h.order.filter(function (p) { return evals['p' + p].score === min; });
@@ -146,6 +146,7 @@
       } else if (a.type === 'house') {
         h.table = mine; h.hands['p' + p] = h.house; h.house = [];
         h.phase = 'trade'; h.last = { type: 'house', p: p };
+        h.traded = h.traded || {}; h.traded['p' + p] = 1;
         advance(st, now);
       } else return null;
     } else if (h.phase === 'trade') {
@@ -159,23 +160,29 @@
         h.hands['p' + p] = t; h.table = mine;
         h.last = { type: 'swapAll', p: p };
       } else if (a.type === 'knock') {
+        if (!canKnock(st, p)) return null;
         if (h.knocker < 0) h.knocker = p;
         h.last = { type: 'knock', p: p, first: h.knocker === p };
       } else return null;
       h.trades = (h.trades || 0) + 1;
+      if (a.type !== 'knock') { h.traded = h.traded || {}; h.traded['p' + p] = 1; }
       advance(st, now);
     } else return null;
     st.seq++;
     return st;
   }
 
-  /* Online: if the player on turn ran out of time (or left), keep / knock for them. */
+  /* Rule: every player must trade at least once per hand (House trade counts) before knocking. */
+  function canKnock(st, p) { var t = st.hand && st.hand.traded; return !!(t && t['p' + p]); }
+
+  /* Online: if the player on turn ran out of time (or left), play safe for them. */
   function timeout(st, now) {
     if (!st || st.status !== 'playing' || !st.hand || st.hand.phase === 'showdown') return null;
     var p = current(st), h = st.hand;
     var gone = st.players[p] && st.players[p].left && now > h.dealtAt + DEAL_MS + 1500;
     if (!(st.timed && now > h.deadline) && !gone) return null;
-    var r = act(st, p, { type: h.phase === 'house' ? 'keep' : 'knock' }, now);
+    var a = h.phase === 'house' ? { type: 'keep' } : canKnock(st, p) ? { type: 'knock' } : suggest(st, p, { samples: 200 }).action;
+    var r = act(st, p, a, now);
     if (r) r.hand.last.auto = true;
     return r;
   }
@@ -187,7 +194,31 @@
     return startHand(st, now);
   }
 
-  /* ---- Move advice (used by the Help button and the computer players) ----
+  /* ---- Hand names in English and Spanish ---- */
+  var EN1 = { 11: 'Jack', 12: 'Queen', 13: 'King', 14: 'Ace' };
+  var ES1 = { 2: 'Dos', 3: 'Tres', 4: 'Cuatro', 5: 'Cinco', 6: 'Seis', 7: 'Siete', 8: 'Ocho', 9: 'Nueve', 10: 'Diez', 11: 'Jota', 12: 'Reina', 13: 'Rey', 14: 'As' };
+  var ESN = { 2: 'Doses', 3: 'Treses', 4: 'Cuatros', 5: 'Cincos', 6: 'Seises', 7: 'Sietes', 8: 'Ochos', 9: 'Nueves', 10: 'Dieces', 11: 'Jotas', 12: 'Reinas', 13: 'Reyes', 14: 'Ases' };
+  function handName(e, lang) {
+    if (lang !== 'es' || !e.tb) return e.name;
+    var a = e.tb[0], b = e.tb[1];
+    switch (e.cat) {
+      case 8: return a === 14 ? 'Escalera real' : 'Escalera de color al ' + ES1[a];
+      case 7: return 'Póker de ' + ESN[a];
+      case 6: return 'Full de ' + ESN[a] + ' y ' + ESN[b];
+      case 5: return 'Color al ' + ES1[a];
+      case 4: return 'Escalera al ' + ES1[a];
+      case 3: return 'Trío de ' + ESN[a];
+      case 2: return 'Doble par, ' + ESN[a] + ' y ' + ESN[b];
+      case 1: return 'Par de ' + ESN[a];
+      default: return 'Carta alta, ' + ES1[a];
+    }
+  }
+  var CAT_NAMES = {
+    en: ['High card', 'Pair', 'Two pair', 'Three of a kind', 'Straight', 'Flush', 'Full house', 'Four of a kind', 'Straight flush'],
+    es: ['Carta alta', 'Par', 'Doble par', 'Trío', 'Escalera', 'Color', 'Full', 'Póker', 'Escalera de color']
+  };
+
+  /* ---- Move advice (Help button and computer players) ----
      Uses ONLY what that player can see: their own hand, the face-up table cards
      and the face-up burned card. Never other players' hands or face-down House cards. */
   var SYM = { S: '♠\uFE0E', H: '♥\uFE0E', D: '♦\uFE0E', C: '♣\uFE0E' };
@@ -212,48 +243,87 @@
     };
   }
 
+  /* Returns {action, kind, ...}. opts.level: undefined = Help button; 'easy'|'medium'|'hard'|'genius' = computer. */
   function suggest(st, p, opts) {
     opts = opts || {};
-    var h = st.hand, mine = h.hands['p' + p], jit = opts.jitter || 0;
-    var pct = strengthGauge(st, p, opts.samples || 700);
+    var lvl = opts.level, n = st.hand.order.length;
+    var h = st.hand, mine = h.hands['p' + p];
+    var jit = lvl === 'easy' ? (Math.random() - 0.5) * 0.5 : lvl === 'medium' ? (Math.random() - 0.5) * 0.2 : 0;
+    var samples = opts.samples || (lvl === 'easy' ? 120 : lvl === 'genius' ? 900 : lvl ? 400 : 700);
+    var pct = strengthGauge(st, p, samples);
     var cur = evaluate(mine), curP = pct(cur.score);
-    var P = function (x) { return Math.round(x * 100) + '%'; };
+    var base = { curP: curP, cur: cur };
+    function out(o) { for (var k in base) o[k] = base[k]; return o; }
     if (h.phase === 'house') {
-      if (curP < 0.5 + jit) return { action: { type: 'house' }, pct: curP,
-        text: 'Trade with the House. Your ' + cur.name.toLowerCase() + ' only beats about ' + P(curP) + ' of hands, and the House gives you a fresh random hand.' };
-      return { action: { type: 'keep' }, pct: curP,
-        text: 'Keep your hand. Your ' + cur.name.toLowerCase() + ' beats about ' + P(curP) + ' of hands, better than a random House hand on average.' };
+      var tradeBelow = 0.5 + jit + (lvl === 'hard' || lvl === 'genius' ? 0.03 * (n - 2) : 0);
+      if (curP < tradeBelow) return out({ action: { type: 'house' }, kind: 'house' });
+      return out({ action: { type: 'keep' }, kind: 'keep' });
     }
-    var t = h.table, best = null;
+    var t = h.table, best = null, options = [];
     for (var i = 0; i < 5; i++) for (var j = 0; j < 5; j++) {
       var tryH = mine.slice(); tryH[i] = t[j];
       var e = evaluate(tryH), q = pct(e.score);
-      if (!best || q > best.pct) best = { action: { type: 'swap1', mine: i, table: j }, pct: q, name: e.name, give: mine[i], take: t[j] };
+      var o = { action: { type: 'swap1', mine: i, table: j }, kind: 'swap1', pct: q, ev: e, give: mine[i], take: t[j] };
+      options.push(o);
+      if (!best || q > best.pct) best = o;
     }
     var ea = evaluate(t), qa = pct(ea.score);
-    if (qa > best.pct) best = { action: { type: 'swapAll' }, pct: qa, name: ea.name };
-    var gain = best.pct - curP;
-    var lastChance = h.knocker >= 0;
-    var tired = opts.bot && (h.trades || 0) >= h.order.length * 3;
-    var knock = { action: { type: 'knock' }, pct: curP };
-    var knockWord = lastChance ? 'Stay put (knock)' : 'Knock';
-    var describe = function (b) {
-      return b.action.type === 'swapAll'
-        ? 'Swap all 5 with the table. That gives you ' + b.name.toLowerCase() + ', which beats about ' + P(b.pct) + ' of hands (you have ' + P(curP) + ' now).'
-        : 'Swap your ' + cardName(b.give) + ' for the ' + cardName(b.take) + ' on the table. That makes ' + b.name.toLowerCase() + ', which beats about ' + P(b.pct) + ' of hands (you have ' + P(curP) + ' now).';
-    };
-    if (gain <= 0.005) {
-      knock.text = knockWord + '. Nothing on the table improves your ' + cur.name.toLowerCase() + ', which beats about ' + P(curP) + ' of hands.';
-      return knock;
+    if (qa > best.pct) best = { action: { type: 'swapAll' }, kind: 'swapAll', pct: qa, ev: ea };
+    var gain = best.pct - curP, lastChance = h.knocker >= 0, mayKnock = canKnock(st, p);
+    var knock = function (kind) { return out({ action: { type: 'knock' }, kind: kind, last: lastChance }); };
+    var go = function (b) { b.must = !mayKnock; return out(b); };
+    if (!mayKnock) {                                    // must trade this turn
+      if (lvl === 'easy' && Math.random() < 0.4) return go(options[rand(options.length)]);
+      return go(best);
     }
-    if (lastChance || (!tired && (curP < 0.72 + jit || gain >= 0.08))) { best.text = describe(best); return best; }
-    knock.text = knockWord + '. Your ' + cur.name.toLowerCase() + ' already beats about ' + P(curP) + ' of hands. The best swap only adds a little.';
-    return knock;
+    if (lvl === 'easy' && gain > 0.005 && Math.random() < 0.35) {
+      var better = options.filter(function (x) { return x.pct > curP; }).concat([best]);
+      return go(better[rand(better.length)]);
+    }
+    if (gain <= 0.005) return knock('knockNone');
+    if (lastChance) return go(best);
+    var tired = lvl && (h.trades || 0) >= n * 3;
+    var knockAt;
+    if (!lvl || lvl === 'medium') knockAt = 0.72 + jit;            // Help button (unchanged)
+    else if (lvl === 'easy') knockAt = 0.6 + jit;
+    else if (lvl === 'hard') knockAt = 0.8 + 0.05 * (n - 2);
+    else knockAt = 0.84 + 0.05 * (n - 2);                           // genius
+    var bigJump = gain >= (lvl === 'hard' || lvl === 'genius' ? 0.04 : 0.08);
+    if (lvl === 'genius') {
+      var risk = Math.pow(1 - curP, n - 1), riskBest = Math.pow(1 - best.pct, n - 1);
+      if (risk - riskBest > 0.01) bigJump = true;
+    }
+    if (!tired && (curP < knockAt || bigJump)) return go(best);
+    return knock('knockGood');
   }
 
-  /* Computer player: same advice, with a little personality. */
+  function tipText(sg, lang) {
+    var es = lang === 'es';
+    var P = function (x) { return Math.round(x * 100) + '%'; };
+    var hn = function (e) { return handName(e, lang).toLowerCase(); };
+    var K = sg.last ? (es ? 'Me quedo (última ronda)' : 'Stay put (knock)') : (es ? 'Me quedo' : 'Knock');
+    var pre = sg.must ? (es ? 'Tienes que cambiar al menos una vez antes de quedarte. ' : 'You have to trade once before you can knock. ') : '';
+    switch (sg.kind) {
+      case 'house': return es ? 'Cambia con la Casa. Tu ' + hn(sg.cur) + ' solo le gana a un ' + P(sg.curP) + ' de las manos, y la Casa te da una mano nueva al azar.'
+                              : 'Trade with the House. Your ' + hn(sg.cur) + ' only beats about ' + P(sg.curP) + ' of hands, and the House gives you a fresh random hand.';
+      case 'keep': return es ? 'Quédate con tu mano. Tu ' + hn(sg.cur) + ' le gana a un ' + P(sg.curP) + ' de las manos, mejor que una mano de la Casa en promedio.'
+                             : 'Keep your hand. Your ' + hn(sg.cur) + ' beats about ' + P(sg.curP) + ' of hands, better than a random House hand on average.';
+      case 'swap1': return pre + (es ? 'Cambia tu ' + cardName(sg.give) + ' por el ' + cardName(sg.take) + ' de la mesa. Así tienes ' + hn(sg.ev) + ', que le gana a un ' + P(sg.pct) + ' de las manos (ahora tienes ' + P(sg.curP) + ').'
+                                     : 'Swap your ' + cardName(sg.give) + ' for the ' + cardName(sg.take) + ' on the table. That makes ' + hn(sg.ev) + ', which beats about ' + P(sg.pct) + ' of hands (you have ' + P(sg.curP) + ' now).');
+      case 'swapAll': return pre + (es ? 'Cambia las 5 con la mesa. Así tienes ' + hn(sg.ev) + ', que le gana a un ' + P(sg.pct) + ' de las manos (ahora tienes ' + P(sg.curP) + ').'
+                                       : 'Swap all 5 with the table. That gives you ' + hn(sg.ev) + ', which beats about ' + P(sg.pct) + ' of hands (you have ' + P(sg.curP) + ' now).');
+      case 'knockNone': return es ? K + '. Nada en la mesa mejora tu ' + hn(sg.cur) + ', que le gana a un ' + P(sg.curP) + ' de las manos.'
+                                  : K + '. Nothing on the table improves your ' + hn(sg.cur) + ', which beats about ' + P(sg.curP) + ' of hands.';
+      default: return es ? K + '. Tu ' + hn(sg.cur) + ' ya le gana a un ' + P(sg.curP) + ' de las manos. El mejor cambio casi no ayuda.'
+                         : K + '. Your ' + hn(sg.cur) + ' already beats about ' + P(sg.curP) + ' of hands. The best swap only adds a little.';
+    }
+  }
+
+  var LEVELS = ['easy', 'medium', 'hard', 'genius'];
+  /* Computer player: advice tuned by its (random) level. */
   function botMove(st, p) {
-    return suggest(st, p, { jitter: (Math.random() - 0.5) * 0.2, samples: 350, bot: true }).action;
+    var lvl = (st.players[p] && st.players[p].lvl) || 'medium';
+    return suggest(st, p, { level: lvl }).action;
   }
 
   /* Order the cards came off the deck, for the deal animation. */
@@ -269,6 +339,7 @@
     newDeck: newDeck, shuffle: shuffle, evaluate: evaluate, clone: clone, newGame: newGame,
     startHand: startHand, act: act, timeout: timeout, nextHand: nextHand, botMove: botMove,
     current: current, alive: alive, dealOrder: dealOrder, suggest: suggest, cardName: cardName,
+    canKnock: canKnock, handName: handName, tipText: tipText, CAT_NAMES: CAT_NAMES, LEVELS: LEVELS,
     TURN_MS: TURN_MS, DEAL_MS: DEAL_MS, RESULT_MS: RESULT_MS
   };
 })(typeof window !== 'undefined' ? window : globalThis);
